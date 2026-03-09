@@ -1,43 +1,50 @@
 import time
-import threading
 import rclpy
 from rclpy.node import Node
-from assistant_robot_msgs.msg import ActionVLA, ActionStatus
+from rclpy.action import ActionServer
+from assistant_robot_msgs.action import VLACommand
+
 
 class FakeVLANode(Node):
     def __init__(self):
         super().__init__('fake_vla')
-        self.test_status=False
-        self.subscription = self.create_subscription(
-            ActionVLA,
+        self.test_status = False
+        self._action_server = ActionServer(
+            self,
+            VLACommand,
             'vla_actions',
-            self._vla_callback,
-            10
+            self._execute_callback,
         )
-        self.publisher = self.create_publisher(ActionStatus, 'action_status', 10)
-        self.get_logger().info("🦾 Fake VLA Node ready and listening...")
+        self.get_logger().info("🦾 Fake VLA Action Server ready and listening...")
 
-    def _vla_callback(self, msg: ActionVLA):
-        self.get_logger().info(f"📡 Received VLA action (id={msg.action_id}): action={msg.action}, object_1={msg.object_1}, object_2={msg.object_2}")
+    def _execute_callback(self, goal_handle):
+        request = goal_handle.request
+        self.get_logger().info(
+            f"📡 Received VLA action (id={request.action_id}): action={request.action}, object_1={request.object_1}, object_2={request.object_2}"
+        )
 
-        def _process():
-            time.sleep(10)  # 模拟执行
-            status = ActionStatus()
-            status.action_id = msg.action_id
-            if self.test_status:
-                status.success = False
-                self.test_status=False
-            else:
-                status.success = True
-                self.test_status=True
-            self.publisher.publish(status)
-            
-            if status.success:
-                self.get_logger().info(f"✅ Succeed VLA action id={msg.action_id}, publish status = {status.success}.")
-            else:
-                self.get_logger().info(f"❌ Failed VLA action id={msg.action_id}, publish status = {status.success}.")
+        time.sleep(10)
 
-        threading.Thread(target=_process, daemon=True).start()
+        result = VLACommand.Result()
+        result.action_id = request.action_id
+
+        if self.test_status:
+            result.status_id = 9
+            self.test_status = False
+            goal_handle.abort()
+            self.get_logger().info(
+                f"❌ Failed VLA action id={request.action_id}, status_id={result.status_id}."
+            )
+        else:
+            result.status_id = 0
+            self.test_status = True
+            goal_handle.succeed()
+            self.get_logger().info(
+                f"✅ Succeed VLA action id={request.action_id}, status_id={result.status_id}."
+            )
+
+        return result
+
 
 def main(args=None):
     rclpy.init(args=args)
@@ -45,6 +52,7 @@ def main(args=None):
     rclpy.spin(node)
     node.destroy_node()
     rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

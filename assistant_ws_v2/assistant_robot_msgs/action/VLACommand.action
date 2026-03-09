@@ -1,0 +1,12 @@
+# Goal
+int32 action_id
+string action
+string object_1
+string object_2
+---
+# Result
+int32 action_id
+int32 status_id
+---
+# Feedback
+string stage
