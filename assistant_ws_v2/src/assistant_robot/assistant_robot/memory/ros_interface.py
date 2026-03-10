@@ -3,14 +3,14 @@ from rclpy.node import Node
 from std_msgs.msg import String,Empty
 # from assistant_robot_msgs.msg import VLNStatus,VLAStatus
 from assistant_robot_msgs.msg import ActionVLN, ActionStatus,VLNStatus,ResetVLN,VLAStatus,ResetVLA,ResetVLAStatus
-from assistant_robot_msgs.action import VLACommand
+from assistant_robot_msgs.action import ActionVLA
 from rclpy.action import ActionClient
 
 
 class VLAActionClient:
     def __init__(self, node: Node):
         self._node = node
-        self._client = ActionClient(node, VLACommand, 'vla_actions')
+        self._client = ActionClient(node, ActionVLA, 'vla_actions')
 
     def publish(self, action: str, action_id: int, done_callback=None):
         manipulation = action.split(" ")
@@ -21,11 +21,13 @@ class VLAActionClient:
         else:
             obj_2 = manipulation[-1]
 
-        goal_msg = VLACommand.Goal()
+        goal_msg = ActionVLA.Goal()
         goal_msg.action_id = action_id
-        goal_msg.action = action_
-        goal_msg.object_1 = obj_1
-        goal_msg.object_2 = obj_2
+        goal_msg.action_type = action_
+        goal_msg.target_object = obj_1
+        goal_msg.target_location = obj_2
+        goal_msg.gripper_hand = "right_hand"
+        goal_msg.fixed_hand = 0
 
         if not self._client.wait_for_server(timeout_sec=2.0):
             self._node.get_logger().error("VLA action server not available.")
@@ -54,8 +56,8 @@ class VLAActionClient:
             def _result_cb(res_future):
                 result = res_future.result().result
                 status_msg = ActionStatus()
-                status_msg.action_id = result.action_id
-                status_msg.status_id = result.status_id
+                status_msg.action_id = action_id
+                status_msg.status_id = 0 if result.success else (result.error_code if result.error_code > 0 else result.final_state)
                 if done_callback is not None:
                     done_callback(status_msg)
 
