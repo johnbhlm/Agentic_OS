@@ -6,8 +6,8 @@ from queue import Queue
 
 from std_msgs.msg import String
 from assistant_robot_msgs.msg import ActionStatus
-from assistant_robot.memory.ros_interface import VLAPublisher, VLNPublisher, StatusSubscriber
-# from assistant_ws2.src.assistant_robot.assistant_robot.memory.ros_interface import VLAPublisher, VLNPublisher, StatusSubscriber
+from assistant_robot.memory.ros_interface import VLAActionClient, VLNPublisher, StatusSubscriber
+# from assistant_ws2.src.assistant_robot.assistant_robot.memory.ros_interface import VLAActionClient, VLNPublisher, StatusSubscriber
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ class PlansManager:
 
         # ROS 接口
         self._vln_pub = VLNPublisher(node)
-        self._vla_pub = VLAPublisher(node)        
+        self._vla_pub = VLAActionClient(node)        
         self._status_sub = StatusSubscriber(node, self._on_status)
 
 
@@ -56,7 +56,7 @@ class PlansManager:
         else:
             logger.info("调用VLA")
             self._action_tpye = "VLA"
-            self._vla_pub.publish(action, self._idx)
+            self._vla_pub.publish(action, self._idx, self._on_status)
 
     def _on_status(self, msg: ActionStatus):
         """收到执行反馈后的回调，包含完整的重试/跳过逻辑。"""

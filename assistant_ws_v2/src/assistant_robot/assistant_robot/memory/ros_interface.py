@@ -2,37 +2,68 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String,Empty
 # from assistant_robot_msgs.msg import VLNStatus,VLAStatus
-from assistant_robot_msgs.msg import ActionVLN, ActionVLA, ActionStatus,VLNStatus,ResetVLN,VLAStatus,ResetVLA,ResetVLAStatus
+from assistant_robot_msgs.msg import ActionVLN, ActionStatus,VLNStatus,ResetVLN,VLAStatus,ResetVLA,ResetVLAStatus
+from assistant_robot_msgs.action import ActionVLA
+from rclpy.action import ActionClient
 
 
-class VLAPublisher:
+class VLAActionClient:
     def __init__(self, node: Node):
         self._node = node
-        self._pub = node.create_publisher(ActionVLA, 'vla_actions', 10)
+        self._client = ActionClient(node, ActionVLA, 'vla_actions')
 
-    def publish(self, action: str, action_id: int):
-        # print("VLA publish")
+    def publish(self, action: str, action_id: int, done_callback=None):
         manipulation = action.split(" ")
-        # print("manipulation")
-        # print(manipulation)
-        
         action_ = manipulation[1]
         obj_1 = manipulation[2]
-        if action_ in ('open','close'):
+        if action_ in ('open', 'close'):
             obj_2 = "None"
         else:
             obj_2 = manipulation[-1]
 
-        msg = ActionVLA()
-        msg.action_id = action_id
-        msg.action = action_
-        msg.object_1 = obj_1
-        msg.object_2 = obj_2
-        self._pub.publish(msg)
-        node_name = self._node.get_name()
-        # self._node.get_logger().info(
-        #     f"[{node_name}] → VLA topic:→ [VLA] action_id = {action_id}, action={action_}, object={obj_1}"
-        # )
+        goal_msg = ActionVLA.Goal()
+        goal_msg.action_id = action_id
+        goal_msg.action_type = action_
+        goal_msg.target_object = obj_1
+        goal_msg.target_location = obj_2
+        goal_msg.gripper_hand = "right_hand"
+        goal_msg.fixed_hand = 0
+
+        if not self._client.wait_for_server(timeout_sec=2.0):
+            self._node.get_logger().error("VLA action server not available.")
+            if done_callback is not None:
+                status_msg = ActionStatus()
+                status_msg.action_id = action_id
+                status_msg.status_id = 4
+                done_callback(status_msg)
+            return
+
+        future = self._client.send_goal_async(goal_msg)
+
+        def _goal_response_cb(goal_future):
+            goal_handle = goal_future.result()
+            if goal_handle is None or not goal_handle.accepted:
+                self._node.get_logger().error(f"VLA action goal rejected. action_id={action_id}")
+                if done_callback is not None:
+                    status_msg = ActionStatus()
+                    status_msg.action_id = action_id
+                    status_msg.status_id = 4
+                    done_callback(status_msg)
+                return
+
+            result_future = goal_handle.get_result_async()
+
+            def _result_cb(res_future):
+                result = res_future.result().result
+                status_msg = ActionStatus()
+                status_msg.action_id = action_id
+                status_msg.status_id = 0 if result.success else (result.error_code if result.error_code > 0 else result.final_state)
+                if done_callback is not None:
+                    done_callback(status_msg)
+
+            result_future.add_done_callback(_result_cb)
+
+        future.add_done_callback(_goal_response_cb)
 
 class VLNPublisher:
     def __init__(self, node: Node):

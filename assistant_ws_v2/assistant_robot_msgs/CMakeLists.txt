@@ -20,6 +20,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ResetVLA.msg"
   "msg/ResetVLAStatus.msg"
   "msg/ResetVLN.msg"
+  "action/ActionVLA.action"
   DEPENDENCIES std_msgs
 )
 
